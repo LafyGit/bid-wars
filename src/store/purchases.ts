@@ -22,6 +22,7 @@ let iap: IAP | null = null;
 let handlers: StoreHandlers | null = null;
 let subs: { remove: () => void }[] = [];
 let devStore = false;
+let retrying = false;
 
 const loadIAP = (): IAP | null => {
   if (Platform.OS !== 'ios') return null;
@@ -83,6 +84,14 @@ export async function startStore(h: StoreHandlers): Promise<void> {
     h.onStatus('unavailable');
   }
   try { await refreshOwned(); } catch { /* keep the cached entitlements */ }
+}
+
+/** Paywall opened while the store is down: try the whole connection again (one attempt at a time). */
+export function retryStore(): void {
+  if (!handlers || retrying) return;
+  retrying = true;
+  handlers.onStatus('loading');
+  startStore(handlers).catch(() => handlers?.onStatus('unavailable')).finally(() => { retrying = false; });
 }
 
 export async function buy(productId: string): Promise<void> {

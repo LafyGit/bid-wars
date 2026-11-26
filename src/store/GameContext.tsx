@@ -266,6 +266,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [state.hydrated, state.owned.length]);
 
+  // A store that failed at launch (offline, StoreKit hiccup) gets another try whenever the paywall opens.
+  useEffect(() => {
+    if (state.screen === 'paywall' && stateRef.current.storeStatus === 'unavailable') store.retryStore();
+  }, [state.screen]);
+
   // Remember purchases locally so the game still unlocks offline.
   const firstOwned = useRef(true);
   useEffect(() => {
