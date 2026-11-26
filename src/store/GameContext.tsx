@@ -309,6 +309,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const tick = () => {
         const r = stateRef.current.round;
         if (!r || r.phase !== 'auction' || r.leader === -1) return;
+        if (paused()) { pauseGoing(); return; }
         const nr = setRound(R.goingTick);
         if (!nr) return;
         if (nr.phase === 'result') { afterResolve(nr); return; }
@@ -316,6 +317,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         goingTimer.current = setTimeout(tick, GOING_TICK);
       };
       goingTimer.current = setTimeout(tick, GOING_TICK);
+    };
+    /** The pause menu and Settings stop the 3-second count; it restarts from zero when play resumes. */
+    const paused = () => stateRef.current.menu || stateRef.current.screen !== 'auction';
+    const pauseGoing = () => { stopGoing(); setRound(R.holdGoing); };
+    const resumeGoing = () => {
+      const r = stateRef.current.round;
+      if (r?.phase === 'auction' && r.leader !== -1) armGoing();
     };
 
     return {
@@ -328,7 +336,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           case 'subtopics': case 'packs': return go('topics');
           case 'packEdit': return go('packs');
           case 'paywall': return go(s.paywallBack === 'paywall' ? 'topics' : s.paywallBack);
-          case 'settings': return go(s.back === 'auction' && s.round ? 'auction' : 'home');
+          case 'settings':
+            if (s.back === 'auction' && s.round) { go('auction'); resumeGoing(); return; }
+            return go('home');
         }
       },
       play: () => { dispatch({ type: 'draftReset' }); go('setup'); },
@@ -455,7 +465,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         haptic('final');
       },
       toggleColl: () => dispatch({ type: 'coll', open: !stateRef.current.collOpen }),
-      toggleMenu: () => dispatch({ type: 'menu', open: !stateRef.current.menu }),
+      toggleMenu: () => {
+        const open = !stateRef.current.menu;
+        if (open) pauseGoing(); else resumeGoing();
+        dispatch({ type: 'menu', open });
+      },
       openPaywall: () => { haptic('nav'); dispatch({ type: 'paywall', back: stateRef.current.screen === 'paywall' ? stateRef.current.paywallBack : stateRef.current.screen }); },
       buyProduct: (id) => { haptic('lock'); store.buy(id); },
       restorePurchases: () => { store.restore(); },

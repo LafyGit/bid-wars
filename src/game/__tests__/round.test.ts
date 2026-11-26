@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  startRound, revealItem, startBidding, placeBid, pass, goingTick, canBid, minBid,
+  startRound, revealItem, startBidding, placeBid, pass, goingTick, holdGoing, canBid, minBid,
   showVerdict, nextItem, chooseWinner, awardsList, quip, newSession, shuffle, BUDGET, MAX_ITEMS,
 } from '../round.ts';
 import type { RoundState, Player } from '../types.ts';
@@ -121,6 +121,20 @@ test('3-second rule: going once, twice, sold', () => {
 test('goingTick does nothing without a leader', () => {
   const s = open(fresh());
   assert.equal(goingTick(s), s);
+});
+
+test('pausing the 3-second count resets it to idle and never sells', () => {
+  let s = placeBid(open(fresh()), 0, 2);
+  s = goingTick(goingTick(s));
+  assert.equal(s.going, 2);
+  s = holdGoing(s);
+  assert.equal(s.going, 0, 'the pause clears going twice');
+  assert.equal(s.phase, 'auction');
+  assert.equal(s.leader, 0, 'the bid itself stands');
+  s = goingTick(s);
+  assert.equal(s.going, 1, 'resuming counts from going once again');
+  const idle = open(fresh());
+  assert.equal(holdGoing(idle), idle, 'nothing to hold is a no-op');
 });
 
 test('5-item cap: a full player cannot bid', () => {
