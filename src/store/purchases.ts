@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { ALL_PRODUCT_IDS } from './entitlements';
+import { ALL_PRODUCT_IDS, restoreMessage } from './entitlements';
 import { reportPurchase, startRevenueCat } from './revenuecat';
 
 /**
@@ -28,11 +28,12 @@ const loadIAP = (): IAP | null => {
   try { return require('expo-iap') as IAP; } catch { return null; }
 };
 
-async function refreshOwned() {
-  if (!iap || !handlers) return;
+async function refreshOwned(): Promise<string[]> {
+  if (!iap || !handlers) return [];
   const purchases = await iap.getAvailablePurchases();
   const ids = Array.from(new Set((purchases as { productId: string }[]).map((p) => p.productId))).filter((id) => ALL_PRODUCT_IDS.includes(id));
   handlers.onOwned(ids);
+  return ids;
 }
 
 /** Connect to the store, load prices and ownership. Safe to call more than once. */
@@ -102,8 +103,7 @@ export async function restore(): Promise<void> {
   handlers.onMessage(null);
   try {
     await iap.restorePurchases();
-    await refreshOwned();
-    handlers.onMessage('Purchases restored.');
+    handlers.onMessage(restoreMessage(await refreshOwned()));
   } catch {
     handlers.onMessage('Could not restore purchases. Check your connection and try again.');
   }

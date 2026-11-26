@@ -62,3 +62,7 @@ export function categoryUnlocked(categoryId: string, owned: Owned): boolean {
 
 /** Everything the player can play right now. */
 export const playableTopics = <T extends HasCategory>(all: T[], owned: Owned): T[] => all.filter((t) => topicUnlocked(t, owned));
+
+/** What Restore tells the player: only claim a restore when the store actually returned something of ours. */
+export const restoreMessage = (restored: Owned) =>
+  restored.length ? 'Purchases restored.' : 'No purchases found for this Apple ID.';
