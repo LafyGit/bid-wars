@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { ALL_PRODUCT_IDS } from './entitlements';
+import { ALL_PRODUCT_IDS, restoreMessage } from './entitlements';
 import { reportPurchase, startRevenueCat } from './revenuecat';
 
 /**
@@ -22,17 +22,19 @@ let iap: IAP | null = null;
 let handlers: StoreHandlers | null = null;
 let subs: { remove: () => void }[] = [];
 let devStore = false;
+let retrying = false;
 
 const loadIAP = (): IAP | null => {
   if (Platform.OS !== 'ios') return null;
   try { return require('expo-iap') as IAP; } catch { return null; }
 };
 
-async function refreshOwned() {
-  if (!iap || !handlers) return;
+async function refreshOwned(): Promise<string[]> {
+  if (!iap || !handlers) return [];
   const purchases = await iap.getAvailablePurchases();
   const ids = Array.from(new Set((purchases as { productId: string }[]).map((p) => p.productId))).filter((id) => ALL_PRODUCT_IDS.includes(id));
   handlers.onOwned(ids);
+  return ids;
 }
 
 /** Connect to the store, load prices and ownership. Safe to call more than once. */
@@ -84,6 +86,14 @@ export async function startStore(h: StoreHandlers): Promise<void> {
   try { await refreshOwned(); } catch { /* keep the cached entitlements */ }
 }
 
+/** Paywall opened while the store is down: try the whole connection again (one attempt at a time). */
+export function retryStore(): void {
+  if (!handlers || retrying) return;
+  retrying = true;
+  handlers.onStatus('loading');
+  startStore(handlers).catch(() => handlers?.onStatus('unavailable')).finally(() => { retrying = false; });
+}
+
 export async function buy(productId: string): Promise<void> {
   if (__DEV__ && devStore && handlers) { setTimeout(() => handlers?.onOwned([productId]), 600); return; }
   if (!iap || !handlers) { handlers?.onMessage('The store is not available right now.'); return; }
@@ -102,8 +112,7 @@ export async function restore(): Promise<void> {
   handlers.onMessage(null);
   try {
     await iap.restorePurchases();
-    await refreshOwned();
-    handlers.onMessage('Purchases restored.');
+    handlers.onMessage(restoreMessage(await refreshOwned()));
   } catch {
     handlers.onMessage('Could not restore purchases. Check your connection and try again.');
   }

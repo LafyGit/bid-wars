@@ -90,6 +90,12 @@ export function goingTick(s: RoundState): RoundState {
   return { ...s, going: (s.going + 1) as 1 | 2 };
 }
 
+/** Pause (menu or Settings): drop "going once/twice" back to idle; the count restarts on resume. */
+export function holdGoing(s: RoundState): RoundState {
+  if (s.phase !== 'auction' || s.going === 0) return s;
+  return { ...s, going: 0 };
+}
+
 function resolve(s: RoundState, res: RoundResult): RoundState {
   const item = s.items[s.idx];
   const best: Pair<number> = [0, 0];

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { categoryUnlocked, groupProductId, PRO_ID, ALL_PRODUCT_IDS, LEGACY_GROUP_PACKS, offerAdFree, showsAds, topicUnlocked } from '../../store/entitlements.ts';
+import { categoryUnlocked, groupProductId, PRO_ID, ALL_PRODUCT_IDS, LEGACY_GROUP_PACKS, offerAdFree, restoreMessage, showsAds, topicUnlocked } from '../../store/entitlements.ts';
 import { CATALOG } from '../../content/catalog.ts';
 
 const packs = CATALOG.flatMap((c) => c.subtopics.map((s) => ({ id: s.id, categoryId: c.id, free: c.free })));
@@ -51,4 +51,9 @@ test('any purchase turns ads off, and the ad-free offer only follows a real ad b
   assert.equal(offerAdFree(false, []), false);
   assert.equal(offerAdFree(true, [PRO_ID]), false);
   assert.equal(offerAdFree(true, [groupProductId('gaming')]), false);
+});
+
+test('restore only says "restored" when the store returned a purchase', () => {
+  assert.equal(restoreMessage([]), 'No purchases found for this Apple ID.');
+  assert.equal(restoreMessage([PRO_ID]), 'Purchases restored.');
 });
