@@ -2,6 +2,7 @@
   "expo": {
     "name": "Outbid",
     "slug": "bid-wars",
+    "scheme": "outbid",
     "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
