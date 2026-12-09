@@ -9,6 +9,7 @@ export const KEYS = {
   seen: 'bidwars.seen',
   recent: 'bidwars.recentTopics',
   custom: 'bidwars.customPacks',
+  lastPlayed: 'bidwars.lastPlayed',
 } as const;
 
 export async function load<T>(key: string, fallback: T): Promise<T> {

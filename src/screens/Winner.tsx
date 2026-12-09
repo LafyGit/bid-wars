@@ -10,6 +10,7 @@ import { Burst, Enter, Flash } from '../ui/Motion';
 import { Row, Screen } from '../ui/Screen';
 import { Body, Display, Mono, nameSize, FitText } from '../ui/Txt';
 import { ShareSheet } from './ShareCard';
+import { canOfferReminders } from '../store/reminders';
 
 export function Winner() {
   const g = useGame();
@@ -36,6 +37,13 @@ export function Winner() {
     if (g.state.round) { setSharing(true); return; }
     Share.share({ message: resultMessage(name, g.topic.title, g.state.score) }).catch(() => {});
   };
+  // After the first round, a quiet offer of the game-night reminder while it is off and iOS can still say yes.
+  const [offer, setOffer] = useState(false);
+  useEffect(() => {
+    if (g.state.settings.reminders) return;
+    canOfferReminders().then(setOffer).catch(() => {});
+  }, []);
+  const remind = () => { clearTimeout(review.current); setOffer(false); g.setReminders(true).catch(() => {}); };
   const stats: { label: string; a: string | number; b: string | number }[] = [
     { label: 'ITEMS WON', a: se.items[0], b: se.items[1] },
     { label: 'SPENT', a: `$${se.spent[0]}`, b: `$${se.spent[1]}` },
@@ -78,6 +86,7 @@ export function Winner() {
       <Enter kind="in" delay={460} duration={400} style={{ marginTop: 14 }}>
         <CTA label="SEE ROUND AWARDS" size={18} onPress={next} />
         <TextLink label="SHARE THE RESULT" align="center" onPress={share} style={{ marginTop: 4 }} />
+        {offer && <TextLink label="REMIND US ON FRIDAY NIGHTS" color={colors.ink4} align="center" onPress={remind} />}
       </Enter>
       {sharing && <ShareSheet onClose={() => setSharing(false)} />}
     </Screen>

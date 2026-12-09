@@ -11,6 +11,7 @@ import { pickItems, pickTopicId, remember } from '../game/pick';
 import * as store from './purchases';
 import { initAds, maybeShowInterstitial, setAdsAllowed, showRewarded } from '../ads/ads';
 import type { ProductInfo, StoreStatus } from './purchases';
+import { disableReminders, enableReminders, markPlayed, rearmReminders, type ReminderResult } from './reminders';
 
 export type Screen =
   | 'splash' | 'home' | 'howto' | 'setup' | 'topics' | 'subtopics' | 'reveal' | 'intro'
@@ -57,7 +58,7 @@ export type AppState = {
   editingPack: string | null;
 };
 
-const DEFAULT_SETTINGS: Settings = { haptics: true, reducedMotion: false, threeSecondRule: false, aiJudge: true };
+const DEFAULT_SETTINGS: Settings = { haptics: true, reducedMotion: false, threeSecondRule: false, aiJudge: true, reminders: false };
 
 const initial: AppState = {
   hydrated: false,
@@ -166,6 +167,8 @@ export type Game = {
   setDraft: (i: Player, v: string) => void;
   setupDone: () => void;
   setSetting: (k: keyof Settings, v: boolean) => void;
+  /** The game-night reminder: asks iOS when turning on. */
+  setReminders: (on: boolean) => Promise<ReminderResult | 'off'>;
   resetScore: () => void;
   openCategory: (id: string) => void;
   startRandom: () => void;
@@ -207,6 +210,12 @@ const GOING_TICK = 1000;
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initial);
   const stateRef = useRef(state);
+  const applySetting = (k: keyof Settings, v: boolean) => {
+    const settings = { ...stateRef.current.settings, [k]: v };
+    save(KEYS.settings, settings);
+    if (k === 'haptics') setHapticsEnabled(v);
+    dispatch({ type: 'setting', key: k, value: v });
+  };
   stateRef.current = state;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const goingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -250,6 +259,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       });
       setHapticsEnabled(settings.haptics);
       dispatch({ type: 'hydrate', names, score, session, settings });
+      rearmReminders(settings.reminders).then((on) => { if (alive && !on && settings.reminders) applySetting('reminders', false); });
     })();
     AccessibilityInfo.isReduceMotionEnabled().then((on) => alive && dispatch({ type: 'osReducedMotion', on })).catch(() => {});
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (on) => dispatch({ type: 'osReducedMotion', on }));
@@ -341,11 +351,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'names', names });
         go('topics');
       },
-      setSetting: (k, v) => {
-        const settings = { ...stateRef.current.settings, [k]: v };
-        save(KEYS.settings, settings);
-        if (k === 'haptics') setHapticsEnabled(v);
-        dispatch({ type: 'setting', key: k, value: v });
+      setSetting: (k, v) => applySetting(k, v),
+      setReminders: async (on) => {
+        if (!on) { await disableReminders(); applySetting('reminders', false); return 'off'; }
+        const r = await enableReminders();
+        applySetting('reminders', r === 'enabled');
+        return r;
       },
       resetScore: () => {
         if (!stateRef.current.confirmReset) return dispatch({ type: 'resetConfirm', on: true });
@@ -452,6 +463,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const { score, session } = R.chooseWinner(s.round, s.score, s.session, w);
         save(KEYS.score, score); save(KEYS.session, session);
         dispatch({ type: 'roundWon', w, score, session });
+        void rearmReminders(s.settings.reminders, markPlayed());
         haptic('final');
       },
       toggleColl: () => dispatch({ type: 'coll', open: !stateRef.current.collOpen }),

@@ -69,6 +69,8 @@ export type Settings = {
   threeSecondRule: boolean;
   /** AI judge on the final collections screen. */
   aiJudge: boolean;
+  /** Opt-in Friday game-night reminder (src/store/reminders.ts). */
+  reminders: boolean;
 };
 
 export type Award = {
