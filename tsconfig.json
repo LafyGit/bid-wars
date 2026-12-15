@@ -3,6 +3,12 @@
   "compilerOptions": {
     "strict": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
-  }
+    "types": [
+      "node"
+    ]
+  },
+  "exclude": [
+    "node_modules",
+    "supabase/functions/*/index.ts"
+  ]
 }

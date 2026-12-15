@@ -9,7 +9,7 @@ V=$(node -p "require('./app.json').expo.version")
 echo "Shipping $V ($N)"
 # The AI judge key would be bundled in plain text (EXPO_PUBLIC_*). Refuse to ship a public build with one set.
 if [ -n "$EXPO_PUBLIC_ANTHROPIC_API_KEY" ] || grep -qsE '^EXPO_PUBLIC_ANTHROPIC_API_KEY=.+' .env .env.local .env.production; then
-  echo "EXPO_PUBLIC_ANTHROPIC_API_KEY is set: it would ship inside the app. Unset it (or move the judge behind a proxy)."; exit 1
+  echo "EXPO_PUBLIC_ANTHROPIC_API_KEY is set: it would ship inside the app. Unset it: the AI judge now runs in the outbid-judge Supabase function."; exit 1
 fi
 LANG=en_US.UTF-8 nice -n 19 npx expo prebuild --platform ios --clean || { echo PREBUILD_FAILED; exit 1; }
 echo 'export NODE_BINARY=/Users/lafy/.nvm/versions/node/v24.16.0/bin/node' > ios/.xcode.env.local
