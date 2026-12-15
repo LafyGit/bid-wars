@@ -1,4 +1,3 @@
-import Anthropic from '@anthropic-ai/sdk';
 import type { Collected, Pair, Player } from '../game/types';
 
 /**
@@ -6,12 +5,13 @@ import type { Collected, Pair, Player } from '../game/types';
  * real world: reviews, ratings, fan and critic consensus. Prices paid and money left are never part of it.
  * It never calls a draw. Advice only: the players still tap the winner.
  *
- * Without a key the built-in judge uses each pack's curated order (catalog items are listed best-first by
- * consensus). Key: EXPO_PUBLIC_ANTHROPIC_API_KEY (see .env.example); it ships inside the bundle, so put a
- * small proxy in front of it before turning it on in a public release.
+ * Claude runs on the server (supabase/functions/outbid-judge), which holds the Anthropic key. The app only
+ * knows the function's address, EXPO_PUBLIC_JUDGE_URL (see .env.example), so no secret ships in the bundle.
+ * Without that address, or when the call fails, the built-in judge uses each pack's curated order (catalog
+ * items are listed best-first by consensus).
  */
-const API_KEY = process.env.EXPO_PUBLIC_ANTHROPIC_API_KEY;
-export const judgeAvailable = () => !!API_KEY;
+const JUDGE_URL = process.env.EXPO_PUBLIC_JUDGE_URL;
+export const judgeAvailable = () => !!JUDGE_URL;
 
 export type JudgeInput = {
   topic: string;
@@ -23,39 +23,29 @@ export type JudgeInput = {
 
 export type Verdict = { winner: Player; headline: string; reasoning: string; roast: string };
 
-const SYSTEM = `You are the judge of Outbid, a two-player party game played on one phone. Two friends bid fake money on hidden items from one topic and each ended up with five. Now both collections are on the table and they are arguing about who has the better one.
-
-Decide who has the better collection purely on how good the items are in the real world: online reviews and ratings, critic and fan consensus, popularity, prestige and how iconic each one is within the topic. Weigh each player's best pick most, then the overall quality of all five. Money is irrelevant: you are not told what anyone paid or has left, and it must not matter.
-
-You must pick a winner. A draw is not allowed. If it is close, decide on the best single pick.
-
-Keep it short and spoken, like a friend at the table. No markdown, no lists, no emojis. Use the players' names.
-
-Reply with JSON only, matching exactly:
-{"winner": 0 or 1, "headline": "max 8 words", "reasoning": "2 to 3 sentences that name the specific picks that decided it and why they rate higher", "roast": "one playful sentence aimed at the loser"}`;
+const TIMEOUT_MS = 30_000;
 
 export async function judgeCollections(input: JudgeInput): Promise<Verdict> {
-  if (!API_KEY) throw new Error('No API key');
-  const client = new Anthropic({ apiKey: API_KEY, dangerouslyAllowBrowser: true });
-  const fmt = (c: Collected[]) => (c.length ? c.map((x) => x.name).join('; ') : 'nothing');
-  const user = [
-    `Topic: ${input.topic}`,
-    `${input.names[0]} (player 0) collected: ${fmt(input.collections[0])}.`,
-    `${input.names[1]} (player 1) collected: ${fmt(input.collections[1])}.`,
-  ].join('\n');
-
-  const response = await client.messages.create({
-    model: 'claude-opus-5-5',
-    max_tokens: 600,
-    output_config: { effort: 'low' },
-    system: SYSTEM,
-    messages: [{ role: 'user', content: user }],
-  });
-  if (response.stop_reason === 'refusal') throw new Error('The judge declined to rule on this one.');
-  const text = response.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
-  const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
-  const v = JSON.parse(json) as Partial<Verdict>;
-  // A draw is not allowed; if the model still returns one, fall back to the built-in ranking for the winner.
+  if (!JUDGE_URL) throw new Error('No judge URL');
+  // Only names go to the server: never prices, budgets or the pack's ranking.
+  const body = {
+    topic: input.topic,
+    names: input.names,
+    collections: [input.collections[0].map((x) => x.name), input.collections[1].map((x) => x.name)],
+  };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(JUDGE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+  } catch {
+    throw new Error(ctrl.signal.aborted ? 'timed out' : 'offline');
+  } finally {
+    clearTimeout(timer);
+  }
+  const v = (await res.json().catch(() => ({}))) as Partial<Verdict> & { error?: string; winner?: unknown };
+  if (!res.ok) throw new Error(v.error || `HTTP ${res.status}`);
+  // A draw is not allowed; if the server still has no winner, fall back to the built-in ranking for it.
   const winner: Player = v.winner === 0 || v.winner === 1 ? v.winner : localVerdict(input).winner;
   return { winner, headline: String(v.headline || ''), reasoning: String(v.reasoning || ''), roast: String(v.roast || '') };
 }

@@ -31,7 +31,7 @@ src/Root.tsx                One screen at a time, no tab bar
 src/store/GameContext.tsx   App state + timers + persistence + sound/haptics around the pure reducer
 src/game/round.ts           Pure round logic: startRound, revealItem, startBidding, placeBid, pass, goingTick,
                             nextItem, chooseWinner, awardsList, quip
-src/ai/judge.ts             AI judge (Claude via @anthropic-ai/sdk) with an offline fallback
+src/ai/judge.ts             AI judge client (calls the outbid-judge function) with an offline fallback
 src/game/types.ts           RoundState, Session, Settings, Award
 src/game/__tests__/         node:test specs for the rules
 src/content/catalog.ts      Groups → categories → subtopics → items (9 sections, 39 categories, 345 packs); topics.ts derives the flat list
@@ -55,11 +55,14 @@ assets/fonts/               Archivo static instances (cut from the variable font
 - **Open bidding.** Both players share the screen. The reducer enforces turn order, the $1 minimum raise, the
   budget cap and the 5-item cap; a pass concedes the item to the leader. Nobody bid? It goes free to the player with fewer items (the opener on a tie), and once a shelf is full the rest go to the other player, so both always end with 5.
   The optional 3-second rule (Settings) counts "going once, going twice, sold" after every bid.
-- **Judging.** The judge always picks a winner (no draws) and ranks on how good the picks are, best pick first, never on money. Without an API key the built-in judge uses each pack's order: catalog items are listed best-first by reviews and popularity, so keep new items in that order. With a key Claude judges the items themselves.
-- **AI judge.** Set `EXPO_PUBLIC_ANTHROPIC_API_KEY` in `.env` (see `.env.example`) and the final screen asks
-  Claude (`claude-opus-5`) for a verdict on the two collections. Without a key a built-in judge rules instead.
-  The key ships inside the bundle, which is fine for a private TestFlight build; front it with a proxy before a
-  public release.
+- **Judging.** The judge always picks a winner (no draws) and ranks on how good the picks are, best pick first, never on money. Without the AI judge the built-in judge uses each pack's order: catalog items are listed best-first by reviews and popularity, so keep new items in that order. With the AI judge Claude judges the items themselves.
+- **AI judge.** Claude runs in a Supabase Edge Function (`supabase/functions/outbid-judge`) that holds the
+  Anthropic key as a server secret. Set `EXPO_PUBLIC_JUDGE_URL` in `.env` (see `.env.example`) to the function's
+  address and the final screen asks it for a verdict; only the topic, player names and item names are sent.
+  Without the address, or if the call fails, the built-in judge rules. Never put an Anthropic key in `.env`.
+  Deploy: `supabase secrets set ANTHROPIC_API_KEY=...` then `supabase functions deploy outbid-judge --no-verify-jwt`.
+  The function only accepts the game's request shape with short strings, limits each IP to 20 verdicts per
+  10 minutes, and should sit under a monthly spend limit in the Anthropic Console.
 - **Privacy.** The item name is not rendered until the card flip begins. Progress segments show position only.
 - **Reduced motion.** The in-app toggle and the OS setting both collapse every entrance to a short fade, skip the
   countdown and topic spin, and drop the burst, flash and shake.
